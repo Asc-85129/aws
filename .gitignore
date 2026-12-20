@@ -1,0 +1,8 @@
+.aws-sam/
+samconfig.toml
+__pycache__/
+node_modules/
+dist/
+.env*
+.DS_Store
+*.mp4

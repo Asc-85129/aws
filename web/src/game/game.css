@@ -1,0 +1,25 @@
+.arena { position: fixed; inset: 0; z-index: 10; overflow: hidden; color: #2b1206; touch-action: none; user-select: none; background: #2a1409; }
+.arena canvas { display: block; }
+.hud { position: absolute; top: .8rem; left: .8rem; right: .8rem; display: flex; gap: .8rem; align-items: center; pointer-events: none; }
+.hud > * { pointer-events: auto; }
+.pill { background: #fff4e0; color: #7c2d12; border-radius: 999px; padding: .5rem 1rem; margin: 0; text-decoration: none; font-weight: 700; }
+.track { flex: 1; display: flex; gap: .35rem; list-style: none; margin: 0; padding: 0; }
+.track li { flex: 1; height: .6rem; border-radius: 99px; background: #ffffff38; transition: background .4s; }
+.track li.done { background: #69db7c; } .track li.now { background: #ffd43b; animation: glow 1s infinite alternate; }
+.ticket { position: absolute; top: 4.2rem; right: 1rem; width: min(20rem, 70vw); padding: 1rem 1.2rem; border-radius: 6px 6px 22px 22px;
+  background: #fffaf0; border-top: 10px solid #e8590c; box-shadow: 0 14px 40px #0007; animation: drop .45s cubic-bezier(.2, 1.5, .4, 1); }
+.ticket h2 { margin: 0 0 .3rem; font-size: 1.3rem; } .ticket p { margin: .3rem 0; }
+.cheer { color: #2b8a3e; font-weight: 700; }
+.controls { position: absolute; left: 50%; bottom: 1rem; transform: translateX(-50%); width: min(34rem, 94vw); text-align: center; }
+.meter { background: #fffaf0ee; border-radius: 16px; padding: .4rem .9rem .7rem; margin-bottom: .5rem; text-align: left; font-weight: 700; }
+.meter div { position: relative; height: 1rem; border-radius: 99px; background: #ecd9bd; }
+.meter i { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: linear-gradient(90deg, #ffb703, #e8590c); }
+.meter i.danger { background: #c92a2a; }
+.meter b { position: absolute; top: -5px; bottom: -5px; width: 12%; transform: translateX(-50%); border: 3px solid #2b8a3e; border-radius: 8px; }
+.finish { position: absolute; left: 50%; bottom: 8%; transform: translateX(-50%); width: min(26rem, 92vw); text-align: center; background: #fffaf0;
+  border-radius: 28px; padding: 1.2rem; box-shadow: 0 20px 60px #0009; animation: drop .6s cubic-bezier(.2, 1.5, .4, 1); }
+.stars { font-size: 3rem; color: #ffb703; letter-spacing: .3rem; } .stars span { color: #e6dccb; }
+@keyframes drop { from { opacity: 0; translate: 0 -2rem; scale: .92; } }
+@keyframes glow { to { filter: brightness(1.4); } }
+@media (max-width: 700px) { .ticket { left: 1rem; right: auto; width: calc(100vw - 4.5rem); } }
+@media (prefers-reduced-motion: reduce) { .ticket, .finish, .track li.now { animation: none; } }

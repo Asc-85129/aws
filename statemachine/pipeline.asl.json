@@ -1,0 +1,203 @@
+{
+  "StartAt": "Prepare",
+  "States": {
+    "Prepare": {
+      "Type": "Task",
+      "Resource": "${PrepareArn}",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.TaskFailed"
+          ],
+          "IntervalSeconds": 3,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Next": "Audio"
+    },
+    "Transcribe": {
+      "Type": "Map",
+      "ItemsPath": "$.audio.chunks",
+      "MaxConcurrency": 4,
+      "ResultPath": null,
+      "ItemSelector": {
+        "id.$": "$.id",
+        "n.$": "$$.Map.Item.Value.n"
+      },
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "Failed"
+        }
+      ],
+      "Next": "Structure",
+      "ItemProcessor": {
+        "StartAt": "Whisper",
+        "States": {
+          "Whisper": {
+            "Type": "Task",
+            "Resource": "${TranscribeArn}",
+            "Retry": [
+              {
+                "ErrorEquals": [
+                  "States.ALL"
+                ],
+                "IntervalSeconds": 10,
+                "MaxAttempts": 3,
+                "BackoffRate": 2
+              }
+            ],
+            "End": true
+          }
+        }
+      }
+    },
+    "Structure": {
+      "Type": "Task",
+      "Resource": "${StructureArn}",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.TaskFailed"
+          ],
+          "IntervalSeconds": 3,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "Failed"
+        }
+      ],
+      "Next": "Cues"
+    },
+    "Cues": {
+      "Type": "Map",
+      "ItemsPath": "$.items",
+      "MaxConcurrency": 4,
+      "ResultPath": null,
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "Failed"
+        }
+      ],
+      "Next": "Save",
+      "ItemSelector": {
+        "id.$": "$.id",
+        "videoKey.$": "$.videoKey",
+        "kind.$": "$$.Map.Item.Value.kind",
+        "index.$": "$$.Map.Item.Value.index"
+      },
+      "ItemProcessor": {
+        "StartAt": "Clip",
+        "States": {
+          "Clip": {
+            "Type": "Task",
+            "Resource": "${ClipArn}",
+            "Retry": [
+              {
+                "ErrorEquals": [
+                  "States.ALL"
+                ],
+                "IntervalSeconds": 10,
+                "MaxAttempts": 3,
+                "BackoffRate": 2
+              }
+            ],
+            "Next": "Describe"
+          },
+          "Describe": {
+            "Type": "Task",
+            "Resource": "${DescribeArn}",
+            "Retry": [
+              {
+                "ErrorEquals": [
+                  "States.ALL"
+                ],
+                "IntervalSeconds": 10,
+                "MaxAttempts": 3,
+                "BackoffRate": 2
+              }
+            ],
+            "End": true
+          }
+        }
+      }
+    },
+    "Save": {
+      "Type": "Task",
+      "Resource": "${SaveArn}",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.TaskFailed"
+          ],
+          "IntervalSeconds": 3,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "Failed"
+        }
+      ],
+      "End": true
+    },
+    "Failed": {
+      "Type": "Task",
+      "Resource": "${FailedArn}",
+      "Next": "Stop"
+    },
+    "Stop": {
+      "Type": "Fail"
+    },
+    "Audio": {
+      "Type": "Task",
+      "Resource": "${ClipArn}",
+      "Parameters": {
+        "id.$": "$.id",
+        "videoKey.$": "$.videoKey",
+        "kind": "audio"
+      },
+      "ResultPath": "$.audio",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.TaskFailed"
+          ],
+          "IntervalSeconds": 3,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "Failed"
+        }
+      ],
+      "Next": "Transcribe"
+    }
+  }
+}

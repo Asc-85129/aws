@@ -1,0 +1,238 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Andaaz Se
+
+Parameters:
+  ModelId:
+    Type: String
+    Description: Bedrock model or inference profile ID that accepts images
+  WebOrigin:
+    Type: String
+    Default: http://localhost:5173
+
+Globals:
+  Function:
+    Timeout: 120
+    MemorySize: 512
+    Layers: [!Ref CommonLayer]
+    Environment:
+      Variables:
+        BUCKET: !Sub andaaz-${AWS::AccountId}-${AWS::Region}
+        TABLE: !Ref Table
+        MODEL_ID: !Ref ModelId
+        CREDIT_FLOOR: "50"
+
+Resources:
+  CommonLayer:
+    Type: AWS::Serverless::LayerVersion
+    Metadata: {BuildMethod: python3.12}
+    Properties:
+      ContentUri: backend/shared/
+      CompatibleRuntimes: [python3.12]
+
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub andaaz-${AWS::AccountId}-${AWS::Region}
+      PublicAccessBlockConfiguration: {BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true}
+      NotificationConfiguration:
+        EventBridgeConfiguration: {EventBridgeEnabled: true}
+      CorsConfiguration:
+        CorsRules:
+          - {AllowedOrigins: [!Ref WebOrigin], AllowedMethods: [GET, POST], AllowedHeaders: ['*']}
+      LifecycleConfiguration:
+        Rules:
+          - {Id: uploads, Status: Enabled, Prefix: uploads/u-, ExpirationInDays: 7}
+          - {Id: media, Status: Enabled, Prefix: media/u-, ExpirationInDays: 7}
+          - {Id: transcripts, Status: Enabled, Prefix: transcripts/u-, ExpirationInDays: 7}
+
+  Table:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{AttributeName: id, AttributeType: S}]
+      KeySchema: [{AttributeName: id, KeyType: HASH}]
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+
+  Http:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: [!Ref WebOrigin]
+        AllowMethods: [GET, POST]
+        AllowHeaders: [content-type]
+      DefaultRouteSettings: {ThrottlingRateLimit: 5, ThrottlingBurstLimit: 10}
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/functions/
+      Runtime: python3.12
+      Handler: api.handler
+      Timeout: 29
+      MemorySize: 1024
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref Table}
+        - Statement:
+            - Effect: Allow
+              Action: ["s3:GetObject", "s3:PutObject"]
+              Resource: !Sub arn:aws:s3:::andaaz-${AWS::AccountId}-${AWS::Region}/*
+            - Effect: Allow
+              Action: ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
+              Resource: ['arn:aws:bedrock:*::foundation-model/*', !Sub 'arn:aws:bedrock:*:${AWS::AccountId}:inference-profile/*']
+        - Statement:
+            - Effect: Allow
+              Action: ["freetier:GetAccountPlanState", "polly:SynthesizeSpeech"]
+              Resource: '*'
+      Events:
+        Upload: {Type: HttpApi, Properties: {ApiId: !Ref Http, Method: POST, Path: /uploads}}
+        Show: {Type: HttpApi, Properties: {ApiId: !Ref Http, Method: GET, Path: '/recipes/{id}'}}
+        Speak: {Type: HttpApi, Properties: {ApiId: !Ref Http, Method: POST, Path: /speak}}
+        Lesson: {Type: HttpApi, Properties: {ApiId: !Ref Http, Method: POST, Path: '/recipes/{id}/lesson'}}
+        Chat: {Type: HttpApi, Properties: {ApiId: !Ref Http, Method: POST, Path: '/recipes/{id}/chat'}}
+        Pan: {Type: HttpApi, Properties: {ApiId: !Ref Http, Method: POST, Path: '/recipes/{id}/pan-check'}}
+
+  PrepareFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/functions/
+      Runtime: python3.12
+      Handler: prepare.handler
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref Table}
+        - Statement:
+            - Effect: Allow
+              Action: ["freetier:GetAccountPlanState"]
+              Resource: '*'
+
+  StructureFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/functions/
+      Runtime: python3.12
+      Handler: structure.handler
+      Timeout: 300
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref Table}
+        - Statement:
+            - Effect: Allow
+              Action: ["s3:GetObject", "s3:PutObject"]
+              Resource: !Sub arn:aws:s3:::andaaz-${AWS::AccountId}-${AWS::Region}/*
+            - Effect: Allow
+              Action: ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
+              Resource: ['arn:aws:bedrock:*::foundation-model/*', !Sub 'arn:aws:bedrock:*:${AWS::AccountId}:inference-profile/*']
+
+  DescribeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/functions/
+      Runtime: python3.12
+      Handler: describe.handler
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref Table}
+        - Statement:
+            - Effect: Allow
+              Action: ["s3:GetObject", "s3:PutObject"]
+              Resource: !Sub arn:aws:s3:::andaaz-${AWS::AccountId}-${AWS::Region}/*
+            - Effect: Allow
+              Action: ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
+              Resource: ['arn:aws:bedrock:*::foundation-model/*', !Sub 'arn:aws:bedrock:*:${AWS::AccountId}:inference-profile/*']
+
+  SaveFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/functions/
+      Runtime: python3.12
+      Handler: save.handler
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref Table}
+        - Statement:
+            - Effect: Allow
+              Action: ["s3:GetObject", "s3:PutObject"]
+              Resource: !Sub arn:aws:s3:::andaaz-${AWS::AccountId}-${AWS::Region}/*
+            - Effect: Allow
+              Action: ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
+              Resource: ['arn:aws:bedrock:*::foundation-model/*', !Sub 'arn:aws:bedrock:*:${AWS::AccountId}:inference-profile/*']
+
+  FailedFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/functions/
+      Runtime: python3.12
+      Handler: save.failed
+      Policies: [{DynamoDBCrudPolicy: {TableName: !Ref Table}}]
+
+  ClipFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/clips/
+      Runtime: python3.12
+      Handler: app.handler
+      Architectures: [x86_64]
+      MemorySize: 2048
+      EphemeralStorage: {Size: 1024}
+      Timeout: 180
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: ["s3:GetObject", "s3:PutObject"]
+              Resource: !Sub arn:aws:s3:::andaaz-${AWS::AccountId}-${AWS::Region}/*
+
+  TranscribeFunction:
+    Type: AWS::Serverless::Function
+    Metadata: {BuildMethod: makefile}
+    Properties:
+      CodeUri: backend/transcribe/
+      Runtime: python3.12
+      Handler: app.handler
+      Architectures: [x86_64]
+      MemorySize: 3008
+      EphemeralStorage: {Size: 2048}
+      Timeout: 900
+      Environment:
+        Variables: {WHISPER_MODEL: small, HF_HOME: /tmp/hf}
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: ["s3:GetObject", "s3:PutObject"]
+              Resource: !Sub arn:aws:s3:::andaaz-${AWS::AccountId}-${AWS::Region}/*
+
+  Pipeline:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      DefinitionUri: statemachine/pipeline.asl.json
+      DefinitionSubstitutions:
+        Bucket: !Sub andaaz-${AWS::AccountId}-${AWS::Region}
+        PrepareArn: !GetAtt PrepareFunction.Arn
+        TranscribeArn: !GetAtt TranscribeFunction.Arn
+        StructureArn: !GetAtt StructureFunction.Arn
+        ClipArn: !GetAtt ClipFunction.Arn
+        DescribeArn: !GetAtt DescribeFunction.Arn
+        SaveArn: !GetAtt SaveFunction.Arn
+        FailedArn: !GetAtt FailedFunction.Arn
+      Policies:
+        - LambdaInvokePolicy: {FunctionName: !Ref PrepareFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref TranscribeFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref StructureFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref ClipFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref DescribeFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref SaveFunction}
+        - LambdaInvokePolicy: {FunctionName: !Ref FailedFunction}
+        - Statement:
+            - Effect: Allow
+              Action: ["s3:GetObject", "s3:PutObject"]
+              Resource: !Sub arn:aws:s3:::andaaz-${AWS::AccountId}-${AWS::Region}/*
+      Events:
+        Uploaded:
+          Type: EventBridgeRule
+          Properties:
+            Pattern:
+              source: [aws.s3]
+              detail-type: [Object Created]
+              detail:
+                bucket: {name: [!Sub 'andaaz-${AWS::AccountId}-${AWS::Region}']}
+                object: {key: [{prefix: uploads/}]}
+
+Outputs:
+  ApiUrl:
+    Value: !Sub https://${Http}.execute-api.${AWS::Region}.amazonaws.com
